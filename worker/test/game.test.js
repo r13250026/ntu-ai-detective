@@ -268,3 +268,39 @@ test('LLM 呼叫失敗（逾時、額度、金鑰）時只嘗試一次就降級�
   assert.equal(calls, 1);
   assert.equal(r.result.source, 'fallback');
 });
+
+test('口頭禪／重複：回覆和前面說過的話太像時，自動重問一次並要求換說法', async () => {
+  let { state } = startGame(C);
+  const phrase = '我先去把筆電打開，慢慢幫你把紀錄一頁一頁翻出來看。';
+  const llm = mockLlm((args, n) => {
+    if (n <= 2) return { reply: phrase, emotion: 'calm', revealed_fact_ids: [] };      // 第 1、2 次呼叫：同一句
+    return { reply: '三個月的作品一夕之間不見，我到現在還在發抖。', emotion: 'nervous', revealed_fact_ids: [] };
+  });
+  let r = await act(C, state, { type: 'ask', suspect_id: 'lin', intent: 'team' }, deps(llm));
+  state = r.state;
+  assert.equal(r.result.reply, phrase); // 第一次沒有歷史，照常採用
+  const before = llm.calls.length;
+  r = await act(C, state, { type: 'ask', suspect_id: 'lin', intent: 'aftermath' }, deps(llm));
+  assert.equal(llm.calls.length - before, 2, 'repeated reply should trigger exactly one retry');
+  assert.ok(llm.calls.at(-1).system.includes('太像'), 'retry prompt asks for a different phrasing');
+  assert.notEqual(r.result.reply, phrase);
+});
+
+test('預寫的謊言需要前後一致，重複它不算「口頭禪」', async () => {
+  let { state } = startGame(C);
+  const lie = '我去總圖念書到 23:00 才回宿舍。';
+  const llm = mockLlm(() => ({ reply: lie, emotion: 'calm', revealed_fact_ids: [] }));
+  let r = await act(C, state, { type: 'ask', suspect_id: 'lin', intent: 'alibi' }, deps(llm));
+  state = r.state;
+  const before = llm.calls.length;
+  r = await act(C, state, { type: 'ask', suspect_id: 'lin', text: '你確定是 23:00 才回去的嗎？' }, deps(llm));
+  assert.equal(llm.calls.length - before, 1, 'repeating the lie must not trigger a retry');
+  assert.equal(r.result.reply, lie);
+});
+
+test('prompt 明確禁止重複與照抄範例台詞，且案件檔不再有「我可以幫忙查」的設定', () => {
+  const { system, user } = buildSuspectPrompt({ C, state: initState(C), sid: 'lin', action: { type: 'ask' }, text: 'x', intents: [], evidence: null });
+  assert.ok(system.includes('嚴禁照抄') && system.includes('不要重複你之前說過的句子'));
+  assert.ok(!JSON.stringify(C.suspects.find((s) => s.id === 'lin')).includes('我可以幫忙查'));
+  void user;
+});

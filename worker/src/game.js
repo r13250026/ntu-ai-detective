@@ -30,8 +30,8 @@ export function startGame(C) {
 }
 
 const pushHistory = (st, q, a) => {
-  st.history.push({ q: q.slice(0, 60), a: a.slice(0, 80) });
-  if (st.history.length > 3) st.history.shift();
+  st.history.push({ q: q.slice(0, 60), a: a.slice(0, 140) });
+  if (st.history.length > 4) st.history.shift();
 };
 
 async function dialogue(C, state, action, deps) {

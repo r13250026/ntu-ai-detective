@@ -2,7 +2,7 @@
 
 import { getSuspect, factsMatchingIntents } from './engine.js';
 import { buildSuspectPrompt, SUSPECT_SCHEMA } from './prompt_builder.js';
-import { checkLeak } from './leak_check.js';
+import { checkLeak, ngrams } from './leak_check.js';
 import { pickOfflineReply } from './offline_lines.js';
 
 const STRICT_NOTE =
@@ -28,6 +28,24 @@ async function cacheKey({ state, sid, action, text, intents }) {
     intents.length ? '' : text.toLowerCase().replace(/\s+/g, ''),
   ];
   return 'sus:' + (await sha256Hex(JSON.stringify(parts)));
+}
+
+const REPEAT_NOTE =
+  '\n\n# 重要\n你這次的回答和你前面說過的話太像了。請換一個完全不同的說法與開頭，只針對偵探這次問的內容回答，不要重複前面的句子或口頭禪。';
+
+// 回覆和「最近說過的話」共用太多 7 字片段 → 視為重複。
+// 預寫的謊言與事實本來就需要前後一致地重複，所以先把它們的片段排除。
+function repeatsHistory(reply, state, sid, view) {
+  const hist = state.suspects[sid].history;
+  if (!hist.length) return false;
+  const ok = new Set();
+  for (const f of [...view.free, ...view.asked, ...view.guardedOpen, ...view.broken]) for (const g of ngrams(f.text, 7)) ok.add(g);
+  for (const c of view.concealActive) for (const g of ngrams(c.lie, 7)) ok.add(g);
+  const past = new Set();
+  for (const h of hist) for (const g of ngrams(h.a, 7)) past.add(g);
+  let shared = 0;
+  for (const g of ngrams(reply, 7)) if (past.has(g) && !ok.has(g)) shared++;
+  return shared >= 2;
 }
 
 function parseJson(raw) {
@@ -74,10 +92,11 @@ export async function suspectTurn({ C, state, sid, action, text, intents, eviden
     return { ...v, view: built.view, source: 'cache' };
   }
 
+  let note = '';
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const raw = await deps.llm({
-        system: built.system + (attempt ? STRICT_NOTE : ''),
+        system: built.system + note,
         user: built.user,
         schema: SUSPECT_SCHEMA(C.game_rules.emotions),
       });
@@ -85,6 +104,13 @@ export async function suspectTurn({ C, state, sid, action, text, intents, eviden
       const leak = checkLeak(v.reply, built.leakCtx);
       if (leak.leaked) {
         deps.log?.('leak_blocked', { sid, attempt, reasons: leak.reasons });
+        note = STRICT_NOTE;
+        continue;
+      }
+      // 第一次回覆太像前面說過的話：重問一次（第二次不論如何都採用，避免無限拖延）
+      if (attempt === 0 && repeatsHistory(v.reply, state, sid, built.view)) {
+        deps.log?.('repeat_retry', { sid });
+        note = REPEAT_NOTE;
         continue;
       }
       await deps.cache?.set(key, JSON.stringify(v));
