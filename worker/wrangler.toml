@@ -1,0 +1,25 @@
+name = "ntu-detective-worker"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+# 正式環境請改成你的 GitHub Pages 網址，例如 https://<帳號>.github.io
+ALLOWED_ORIGIN = "*"
+# 模型名稱請查 Google AI Studio 文件，選目前可用且免費額度夠用的 flash 系列模型
+GEMINI_MODEL = "gemini-3.5-flash-lite"
+# 思考程度（選填，建議設定！）。思考型模型預設會先想一陣子，這個遊戲不需要，還容易逾時。
+#   Gemini 3 系列：GEMINI_THINKING_LEVEL = "low"（或 "minimal"，依模型支援的值）
+#   Gemini 2.5 Flash / Flash-Lite：GEMINI_THINKING_BUDGET = "0"（關閉思考）
+# 兩個都留空 = 不設定（使用模型預設）。設錯時會自動退回不帶這個參數的請求。
+GEMINI_THINKING_LEVEL = ""
+GEMINI_THINKING_BUDGET = ""
+
+# 可選：綁定 KV 讓快取跨 isolate 共用（沒有綁就用記憶體快取）
+# [[kv_namespaces]]
+# binding = "CACHE"
+# id = "<你的 KV namespace id>"
+
+# 機密請用指令設定，不要寫在檔案裡：
+#   npx wrangler secret put GEMINI_API_KEY
+#   npx wrangler secret put STATE_SECRET
+# 本機開發把它們寫進 .dev.vars（已列在 .gitignore）

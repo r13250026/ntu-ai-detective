@@ -1,0 +1,16 @@
+{
+  "name": "ntu-detective-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "sync:frontend": "node ../scripts/sync-frontend.mjs",
+    "serve": "python3 -m http.server 8080 -d ../docs"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

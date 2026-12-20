@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>椰林大道的最後一次 Commit</title>
+  <meta name="description" content="以台大為背景的 AI 偵探遊戲：審問三位關係人，找出刪光專案的人。">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- 封面 -->
+<main id="cover" class="screen cover">
+  <div id="coverArt" class="cover-art"></div>
+  <div class="cover-main">
+    <h1>椰林大道的<br>最後一次 Commit</h1>
+    <p class="lead">決賽前夜，隊長花了三個月做的作品被人刪光了。你只有有限的行動次數，審問三位關係人，找出是誰動的手。</p>
+    <dl class="howto">
+      <dt>提問</dt><dd>點快速提問，或自己打字問。每問一次用掉一次行動。</dd>
+      <dt>出示證物</dt><dd>選一項證物給正在偵訊的人看，觀察他的反應。這也算一次行動。</dd>
+      <dt>指控</dt><dd>有把握時，選出嫌疑人並勾選證據。證據要涵蓋機會、手段、動機，評價才會高。</dd>
+    </dl>
+    <div class="actions">
+      <button id="startBtn" class="btn primary" type="button">開始偵訊</button>
+      <button id="resumeBtn" class="btn" type="button" hidden>繼續上次進度</button>
+    </div>
+    <p id="modeNote" class="mode-note"></p>
+    <label class="check"><input id="offlineToggle" type="checkbox" autocomplete="off"> 離線模式：不使用 AI，嫌疑人用預寫台詞回答，聽得懂的問題較少</label>
+    <p id="coverError" class="form-error" role="alert" hidden></p>
+    <p class="fine">本遊戲的人物、團體與事件純屬虛構。校園地點僅作為背景。</p>
+  </div>
+</main>
+
+<!-- 案情簡報 -->
+<main id="briefing" class="screen briefing" hidden>
+  <article class="folder">
+    <div id="briefArt" class="brief-art"></div>
+    <h2 id="briefTitle"></h2>
+    <p id="briefText"></p>
+    <h3>受害者</h3>
+    <p id="briefVictim"></p>
+    <h3>現場</h3>
+    <p id="briefPlace"></p>
+    <p id="briefNote" class="form-error" role="alert" hidden></p>
+    <button id="briefGo" class="btn primary" type="button">進入偵訊室</button>
+  </article>
+</main>
+
+<!-- 遊戲 -->
+<div id="game" class="screen game" hidden>
+  <header class="bar">
+    <div class="bar-title">椰林大道的最後一次 Commit</div>
+    <div class="meter" aria-live="polite">
+      <span class="meter-label">剩餘行動 <strong id="actionsLeft">18</strong></span>
+      <span id="ticks" class="ticks" aria-hidden="true"></span>
+    </div>
+    <span id="modeBadge" class="badge" title=""></span>
+    <div class="bar-actions">
+      <button id="hintBtn" class="btn small" type="button">提示</button>
+      <button id="accuseBtn" class="btn small danger" type="button">提出指控</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav id="suspects" class="suspects" aria-label="嫌疑人"></nav>
+
+    <section class="table" aria-label="偵訊筆錄">
+      <div id="sceneHead" class="scene-head"></div>
+      <div id="transcript" class="transcript" tabindex="0" aria-live="polite"></div>
+      <form id="composer" class="composer" autocomplete="off">
+        <div id="quick" class="quick"></div>
+        <div id="picked" class="picked" hidden></div>
+        <div class="composer-row">
+          <label class="sr" for="askInput">你的問題</label>
+          <input id="askInput" type="text" maxlength="200" placeholder="自己打字問問看，例如：你昨晚離開系館後去了哪裡？">
+          <button id="askBtn" class="btn primary" type="submit">提問</button>
+          <button id="showBtn" class="btn" type="button" disabled>出示證物</button>
+        </div>
+        <p id="composerNote" class="composer-note" hidden></p>
+      </form>
+    </section>
+
+    <section id="evidencePanel" class="evidence" aria-label="證物與提示">
+      <h2>證物</h2>
+      <ul id="evidenceList" class="ev-list"></ul>
+      <div id="hintBox" class="hint-box" hidden>
+        <h2>提示</h2>
+        <ol id="hintList"></ol>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- 指控 -->
+<dialog id="accuseDialog" class="sheet">
+  <form id="accuseForm" method="dialog">
+    <h2>提出指控</h2>
+    <p id="accuseLeft" class="sub"></p>
+    <fieldset>
+      <legend>你認為是誰？</legend>
+      <div id="accuseSuspects" class="choices"></div>
+    </fieldset>
+    <fieldset>
+      <legend>用哪些證物支持？</legend>
+      <div id="accuseEvidence" class="choices"></div>
+    </fieldset>
+    <label class="field">
+      <span>推理說明（選填）</span>
+      <textarea id="accuseReason" rows="3" maxlength="200" placeholder="用一兩句話說明你怎麼推出來的"></textarea>
+    </label>
+    <p id="accuseError" class="form-error" role="alert" hidden></p>
+    <div class="actions">
+      <button id="accuseSubmit" class="btn danger" type="submit" value="submit">送出指控</button>
+      <button id="accuseCancel" class="btn" type="button">先不要</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- 評分 / 結局 -->
+<dialog id="resultDialog" class="sheet">
+  <div id="resultBody"></div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
