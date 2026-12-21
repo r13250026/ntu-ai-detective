@@ -5,7 +5,7 @@
 import CASE_BASE from '../../case/case.json';
 import OFFLINE_LINES from '../../case/offline_lines.json';
 import { GameError } from './engine.js';
-import { startGame, act } from './game.js';
+import { startGame, act, resumeGame } from './game.js';
 import { callGemini } from './gemini.js';
 
 const CASE = { ...CASE_BASE, offline_lines: OFFLINE_LINES };
@@ -99,6 +99,10 @@ export default {
 
       if (url.pathname === '/api/start') {
         const { state, result } = startGame(CASE);
+        return json(env, { ...result, state_token: await signState(env, state) });
+      }
+      if (url.pathname === '/api/resume') {
+        const { state, result } = resumeGame(CASE, body.state);
         return json(env, { ...result, state_token: await signState(env, state) });
       }
       if (url.pathname === '/api/act') {

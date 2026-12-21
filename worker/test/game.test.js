@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 
 import { initState, resolveStage, getSuspect, publicCase, GameError } from '../src/engine.js';
 import { INTENTS, detectIntents } from '../src/intents.js';
-import { startGame, act } from '../src/game.js';
+import { startGame, act, resumeGame } from '../src/game.js';
 import { buildSuspectPrompt } from '../src/prompt_builder.js';
 import { checkLeak, buildLeakContext } from '../src/leak_check.js';
 
@@ -53,7 +53,12 @@ test('給前端的資料不含真相、秘密、規則', () => {
   for (const secret of [C.truth.motive, C.truth.method, C.solution.summary, ...C.suspects.map((x) => x.secret)])
     assert.ok(!s.includes(secret), `public data leaks: ${secret}`);
   // 尚未解鎖的證物不會出現
-  assert.ok(!s.includes('E08') && !s.includes('E09'));
+  for (const id of ['E05', 'E08', 'E09', 'E10']) {
+    const e = C.evidence.find((x) => x.id === id);
+    assert.ok(!s.includes(e.name) && !s.includes(e.description), `locked evidence ${id} leaks`);
+  }
+  assert.deepEqual(startGame(C).result.case.evidence_order, ['E02', 'E03', 'E04', 'E05', 'E06', 'E07', 'E08', 'E09', 'E10']);
+  assert.ok(startGame(C).result.case.intro.event_summary.includes('強制推送'));
 });
 
 // =============== 階段規則 ===============
@@ -303,4 +308,46 @@ test('prompt 明確禁止重複與照抄範例台詞，且案件檔不再有「�
   assert.ok(system.includes('嚴禁照抄') && system.includes('不要重複你之前說過的句子'));
   assert.ok(!JSON.stringify(C.suspects.find((s) => s.id === 'lin')).includes('我可以幫忙查'));
   void user;
+});
+
+
+test('事件摘要併入案情：不出現在證物清單，也不能出示或指控', () => {
+  const { state, result } = startGame(C);
+  assert.ok(!result.view.evidence.some((e) => e.id === 'E01'));
+  assert.deepEqual(result.view.evidence.map((e) => e.id), ['E02', 'E03', 'E04']);
+  assert.ok(result.view.evidence.every((e) => e.icon));
+  void state;
+});
+
+test('緊張表情由規則決定：問到隱瞞的主題、出示戳破謊言的證物、認罪後才緊張', async () => {
+  let { state } = startGame(C);
+  const step = async (a) => { const r = await act(C, state, a, deps(mockLlm())); state = r.state; return r.result; };
+  assert.equal((await step({ type: 'ask', suspect_id: 'lin', intent: 'team' })).tense, false);       // 無關話題
+  assert.equal((await step({ type: 'ask', suspect_id: 'lin', intent: 'alibi' })).tense, true);        // 她正在說謊的主題
+  assert.equal((await step({ type: 'ask', suspect_id: 'lin', intent: 'residence' })).tense, false);   // 坦白的主題
+  assert.equal((await step({ type: 'ask', suspect_id: 'tsai', intent: 'alibi' })).tense, false);      // 蔡明哲的不在場證明是真的
+  assert.equal((await step({ type: 'show_evidence', suspect_id: 'tsai', evidence_id: 'E03' })).tense, false); // 與他無關的證物
+  assert.equal((await step({ type: 'show_evidence', suspect_id: 'lin', evidence_id: 'E05' })).tense, true);   // 戳破她的謊言
+  await step({ type: 'ask', suspect_id: 'lin', intent: 'relationship' });
+  await step({ type: 'show_evidence', suspect_id: 'lin', evidence_id: 'E02' });
+  const last = await step({ type: 'show_evidence', suspect_id: 'lin', evidence_id: 'E08' });
+  assert.equal(last.confessed, true);
+  assert.equal((await step({ type: 'ask', suspect_id: 'lin', intent: 'team' })).tense, true);         // 認罪後維持
+});
+
+test('離線切回 AI（resume）：階段、認罪、證物都由規則重算，不採用玩家帶來的證物清單', () => {
+  const forged = {
+    actions_used: 5, accusations_used: 0, hints_used: 0, ended: false,
+    revealed_facts: ['F05', 'NOT_A_FACT'],
+    evidence_owned: ['E02', 'E08', 'E09'], // 偽造：沒有得知 F07、F08，不該擁有 E08/E09
+    suspects: { lin: { stage: 3, confessed: true, shown: ['E05', 'E08', 'E99'], history: [{ q: 'x', a: 'y' }] } },
+  };
+  const { state, result } = resumeGame(C, forged);
+  assert.deepEqual(state.revealed_facts, ['F05']);
+  assert.ok(state.evidence_owned.includes('E05') && !state.evidence_owned.includes('E08') && !state.evidence_owned.includes('E09'));
+  assert.deepEqual(state.suspects.lin.shown, ['E05']);   // E08 不在已取得清單，E99 不存在
+  assert.equal(state.suspects.lin.stage, 1);
+  assert.equal(state.suspects.lin.confessed, false);
+  assert.equal(result.view.actions_left, C.game_rules.max_questions - 5);
+  assert.throws(() => resumeGame(C, null), { code: 'bad_state' });
 });

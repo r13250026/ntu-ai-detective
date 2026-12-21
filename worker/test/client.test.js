@@ -98,3 +98,52 @@ test('docs/vendor 的複本與 worker/src 完全一致（沒有忘記執行 sync
       `${f} 不同步`
     );
 });
+
+test('遊戲中切換：線上→離線保留進度；離線→AI 由 Worker 驗證後重新簽章', async () => {
+  const state = initState(C);
+  state.actions_used = 4;
+  const posted = [];
+  withFetch(async (url, init) => {
+    const body = JSON.parse(init.body);
+    posted.push([url, body]);
+    if (url.endsWith('/api/start')) return json(200, { kind: 'start', case: {}, view: {}, state_token: tokenOf(state) });
+    if (url.endsWith('/api/resume')) return json(200, { kind: 'resume', view: { actions_left: 14 }, state_token: 'RESUMED.sig' });
+    return json(500, {});
+  })();
+  const c = new AutoClient({ apiBase: 'https://w.example', offlineLoader });
+  await c.start();
+  assert.equal(c.mode, 'online');
+
+  assert.equal(await c.switchTo('offline'), null);
+  assert.equal(c.mode, 'offline');
+  assert.equal(c.off.state.actions_used, 4);              // 進度由 token 還原
+
+  const r = await c.switchTo('online');
+  assert.equal(c.mode, 'online');
+  assert.equal(c.token, 'RESUMED.sig');
+  assert.equal(r.view.actions_left, 14);
+  const resume = posted.find(([u]) => u.endsWith('/api/resume'));
+  assert.equal(resume[1].state.actions_used, 4);          // 送去驗證的是離線的存檔內容
+});
+
+test('切回 AI 失敗：維持離線，並丟出可讀的錯誤', async () => {
+  withFetch(async () => { throw new TypeError('Failed to fetch'); })();
+  const c = new AutoClient({ apiBase: 'https://w.example', startOffline: true, offlineLoader });
+  await c.start();
+  assert.equal(c.mode, 'offline');
+  await assert.rejects(() => c.switchTo('online'), (e) => e instanceof ApiError && e.status === 0);
+  assert.equal(c.mode, 'offline');
+});
+
+test('沒有設定 AI 網址：不能切到 AI', async () => {
+  const c = new AutoClient({ apiBase: '', offlineLoader });
+  await c.start();
+  await assert.rejects(() => c.switchTo('online'), { code: 'no_api' });
+});
+
+test('從離線開始但保留網址：之後可以切到 AI', async () => {
+  const c = new AutoClient({ apiBase: 'https://w.example', startOffline: true, offlineLoader });
+  await c.start();
+  assert.equal(c.mode, 'offline');
+  assert.equal(c.base, 'https://w.example');
+});

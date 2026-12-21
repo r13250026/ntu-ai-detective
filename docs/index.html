@@ -9,9 +9,23 @@
 </head>
 <body>
 
-<!-- 封面 -->
+<!-- 證物圖示（線條風格，可替換成自己的 SVG：保持 id 為 ic-<icon 名稱> 即可） -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="ic-log" viewBox="0 0 48 48"><rect x="6" y="9" width="36" height="30" rx="3"/><path d="M13 19l6 5-6 5M23 31h12"/></symbol>
+    <symbol id="ic-door" viewBox="0 0 48 48"><rect x="8" y="11" width="32" height="26" rx="4"/><rect x="14" y="19" width="10" height="9" rx="1.5"/><path d="M30 20v8M34 22v4"/></symbol>
+    <symbol id="ic-chat" viewBox="0 0 48 48"><path d="M7 11h22a3 3 0 013 3v11a3 3 0 01-3 3H18l-7 6v-6H7a3 3 0 01-3-3V14a3 3 0 013-3z"/><path d="M35 19h5a3 3 0 013 3v10a3 3 0 01-3 3h-2v5l-6-5h-9"/></symbol>
+    <symbol id="ic-list" viewBox="0 0 48 48"><rect x="11" y="7" width="26" height="34" rx="3"/><path d="M18 5h12v6H18zM17 21h14M17 28h14M17 35h8"/></symbol>
+    <symbol id="ic-camera" viewBox="0 0 48 48"><rect x="5" y="13" width="28" height="17" rx="3"/><path d="M33 18l9-4v15l-9-4M14 30v8M9 38h14"/></symbol>
+    <symbol id="ic-share" viewBox="0 0 48 48"><path d="M12 6h16l8 8v28H12z"/><path d="M28 6v8h8M19 31h15M28 25l6 6-6 6"/></symbol>
+    <symbol id="ic-call" viewBox="0 0 48 48"><rect x="5" y="8" width="38" height="27" rx="3"/><rect x="10" y="13" width="12" height="8" rx="1"/><rect x="26" y="13" width="12" height="8" rx="1"/><rect x="10" y="24" width="12" height="6" rx="1"/><path d="M17 41h14"/></symbol>
+    <symbol id="ic-witness" viewBox="0 0 48 48"><circle cx="17" cy="17" r="6"/><path d="M5 41q0-12 12-12t12 12"/><path d="M28 8h14v11h-7l-5 4v-4h-2z"/></symbol>
+    <symbol id="ic-lock" viewBox="0 0 48 48"><rect x="11" y="21" width="26" height="19" rx="3"/><path d="M17 21v-5a7 7 0 0114 0v5"/></symbol>
+  </defs>
+</svg>
+
+<!-- 首頁 -->
 <main id="cover" class="screen cover">
-  <div id="coverArt" class="cover-art"></div>
   <div class="cover-main">
     <h1>椰林大道的<br>最後一次 Commit</h1>
     <p class="lead">決賽前夜，隊長花了三個月做的作品被人刪光了。你只有有限的行動次數，審問三位關係人，找出是誰動的手。</p>
@@ -20,76 +34,108 @@
       <dt>出示證物</dt><dd>選一項證物給正在偵訊的人看，觀察他的反應。這也算一次行動。</dd>
       <dt>指控</dt><dd>有把握時，選出嫌疑人並勾選證據。證據要涵蓋機會、手段、動機，評價才會高。</dd>
     </dl>
+
+    <fieldset class="modes">
+      <legend>選擇遊玩模式</legend>
+      <label class="mode-card">
+        <input id="modeOnline" type="radio" name="mode" value="online" autocomplete="off">
+        <span class="mc-body">
+          <span class="mc-title">AI 模式</span>
+          <span class="mc-desc">嫌疑人由 AI 即時回答，每一局的說法都不一樣。需要網路。</span>
+          <span id="aiStatus" class="mc-status" aria-live="polite"></span>
+        </span>
+      </label>
+      <label class="mode-card">
+        <input id="modeOffline" type="radio" name="mode" value="offline" checked autocomplete="off">
+        <span class="mc-body">
+          <span class="mc-title">離線模式</span>
+          <span class="mc-desc">不用網路，嫌疑人說預先寫好的台詞，回覆很快，但聽得懂的問題比較少。</span>
+        </span>
+      </label>
+      <p class="mode-tip">遊戲中隨時可以在上方切換。</p>
+    </fieldset>
+
     <div class="actions">
       <button id="startBtn" class="btn primary" type="button">開始偵訊</button>
       <button id="resumeBtn" class="btn" type="button" hidden>繼續上次進度</button>
     </div>
-    <p id="modeNote" class="mode-note"></p>
-    <label class="check"><input id="offlineToggle" type="checkbox" autocomplete="off"> 離線模式：不使用 AI，嫌疑人用預寫台詞回答，聽得懂的問題較少</label>
     <p id="coverError" class="form-error" role="alert" hidden></p>
+    <p id="modeNote" class="mode-note" hidden></p>
     <p class="fine">本遊戲的人物、團體與事件純屬虛構。校園地點僅作為背景。</p>
   </div>
+  <div id="coverArt" class="cover-art"></div>
 </main>
 
-<!-- 案情簡報 -->
+<!-- 案情簡報（第一次開始時） -->
 <main id="briefing" class="screen briefing" hidden>
-  <article class="folder">
-    <div id="briefArt" class="brief-art"></div>
-    <h2 id="briefTitle"></h2>
-    <p id="briefText"></p>
-    <h3>受害者</h3>
-    <p id="briefVictim"></p>
-    <h3>現場</h3>
-    <p id="briefPlace"></p>
-    <p id="briefNote" class="form-error" role="alert" hidden></p>
-    <button id="briefGo" class="btn primary" type="button">進入偵訊室</button>
-  </article>
+  <article id="briefFolder" class="folder"></article>
 </main>
 
-<!-- 遊戲 -->
+<!-- 偵訊室 -->
 <div id="game" class="screen game" hidden>
   <header class="bar">
-    <div class="bar-title">椰林大道的最後一次 Commit</div>
-    <div class="meter" aria-live="polite">
-      <span class="meter-label">剩餘行動 <strong id="actionsLeft">18</strong></span>
-      <span id="ticks" class="ticks" aria-hidden="true"></span>
+    <div class="bar-left">
+      <button id="homeBtn" class="btn small" type="button">← 首頁</button>
+      <button id="caseBtn" class="btn small" type="button">案情</button>
     </div>
-    <span id="modeBadge" class="badge" title=""></span>
-    <div class="bar-actions">
+    <div class="bar-right">
+      <div class="meter" aria-live="polite">
+        <span class="meter-label">剩餘行動 <strong id="actionsLeft">18</strong></span>
+        <span id="ticks" class="ticks" aria-hidden="true"></span>
+      </div>
+      <button id="modeBtn" class="btn small mode-btn" type="button" role="switch" aria-checked="false"></button>
+      <button id="evBtn" class="btn small" type="button">證物 <span id="evCount" class="count"></span></button>
       <button id="hintBtn" class="btn small" type="button">提示</button>
       <button id="accuseBtn" class="btn small danger" type="button">提出指控</button>
     </div>
   </header>
 
   <div class="layout">
-    <nav id="suspects" class="suspects" aria-label="嫌疑人"></nav>
-
-    <section class="table" aria-label="偵訊筆錄">
-      <div id="sceneHead" class="scene-head"></div>
-      <div id="transcript" class="transcript" tabindex="0" aria-live="polite"></div>
-      <form id="composer" class="composer" autocomplete="off">
-        <div id="quick" class="quick"></div>
-        <div id="picked" class="picked" hidden></div>
-        <div class="composer-row">
-          <label class="sr" for="askInput">你的問題</label>
-          <input id="askInput" type="text" maxlength="200" placeholder="自己打字問問看，例如：你昨晚離開系館後去了哪裡？">
-          <button id="askBtn" class="btn primary" type="submit">提問</button>
-          <button id="showBtn" class="btn" type="button" disabled>出示證物</button>
-        </div>
-        <p id="composerNote" class="composer-note" hidden></p>
-      </form>
-    </section>
-
-    <section id="evidencePanel" class="evidence" aria-label="證物與提示">
-      <h2>證物</h2>
-      <ul id="evidenceList" class="ev-list"></ul>
+    <aside class="people" aria-label="嫌疑人">
+      <div id="tabs" class="tabs" role="group" aria-label="切換嫌疑人"></div>
+      <figure class="portrait"><img id="portraitImg" alt="" decoding="async"></figure>
+      <div id="profile" class="profile"></div>
       <div id="hintBox" class="hint-box" hidden>
         <h2>提示</h2>
         <ol id="hintList"></ol>
       </div>
+    </aside>
+
+    <section class="table" aria-label="偵訊筆錄">
+      <div class="scene-head">
+        <img id="sceneImg" alt="" decoding="async">
+        <div><span id="sceneLoc" class="loc"></span><h2 id="sceneTitle"></h2></div>
+      </div>
+      <div id="transcript" class="transcript" tabindex="0" aria-live="polite"></div>
+      <form id="composer" class="composer" autocomplete="off">
+        <div id="quick" class="quick"></div>
+        <div class="composer-row">
+          <label class="sr" for="askInput">你的問題</label>
+          <input id="askInput" type="text" maxlength="200" placeholder="自己打字問問看，例如：你昨晚離開系館後去了哪裡？">
+          <button id="askBtn" class="btn primary" type="submit">提問</button>
+          <button id="showBtn" class="btn" type="button">出示證物</button>
+        </div>
+        <p id="composerNote" class="composer-note" hidden></p>
+      </form>
     </section>
   </div>
 </div>
+
+<!-- 案情（彈出視窗） -->
+<dialog id="caseDialog" class="sheet wide">
+  <div id="caseBody"></div>
+</dialog>
+
+<!-- 證物（彈出視窗） -->
+<dialog id="evidenceDialog" class="sheet wide">
+  <div class="sheet-head">
+    <h2 id="evTitle">證物</h2>
+    <button id="evClose" class="btn small" type="button">關閉</button>
+  </div>
+  <p id="evHint" class="sub"></p>
+  <div id="evGrid" class="ev-grid"></div>
+  <div id="evDetail" class="ev-detail" aria-live="polite"></div>
+</dialog>
 
 <!-- 指控 -->
 <dialog id="accuseDialog" class="sheet">

@@ -159,7 +159,8 @@ export function publicCase(C) {
     title: C.title,
     difficulty: C.difficulty,
     disclaimer: C.disclaimer,
-    intro: C.intro,
+    intro: { ...C.intro, event_summary: C.evidence.find((e) => e.in_briefing)?.description || '' },
+    evidence_order: C.evidence.filter((e) => !e.in_briefing).map((e) => e.id),
     victim: { name: C.victim.name, role: C.victim.role },
     rules: {
       max_actions: C.game_rules.max_questions,
@@ -189,16 +190,43 @@ export function publicView(C, state) {
     accusations_left: C.game_rules.max_accusations - state.accusations_used,
     hints_left: C.game_rules.max_hints - state.hints_used,
     ended: state.ended,
-    evidence: state.evidence_owned.map((id) => {
-      const e = evidenceById(C, id);
-      return { id: e.id, name: e.name, description: e.description, image: e.image || null };
-    }),
-    suspects: Object.fromEntries(
-      C.suspects.map((s) => {
-        const st = state.suspects[s.id];
-        const max = Math.max(...s.break_ladder.map((l) => l.stage), 1);
-        return [s.id, { emotion: st.emotion, pressure: Math.round((st.stage / max) * 100), confessed: st.confessed }];
-      })
-    ),
+    evidence: state.evidence_owned
+      .map((id) => evidenceById(C, id))
+      .filter((e) => !e.in_briefing)
+      .map((e) => ({ id: e.id, name: e.name, description: e.description, image: e.image || null, icon: e.icon || null })),
+    suspects: Object.fromEntries(C.suspects.map((s) => [s.id, { confessed: state.suspects[s.id].confessed }])),
   };
+}
+
+// ---------- 從離線切回 AI：驗證並整理玩家帶來的存檔 ----------
+// 離線存檔沒有簽章，所以不直接採用。只保留「玩家做過什麼」（問了幾次、出示過哪些證物、得知哪些事實），
+// 階段、認罪、已取得的證物一律由規則重新推算。
+// 這是單人遊戲，這裡只做基本的合理性檢查，不是防作弊的保證。
+export function normalizeState(C, raw) {
+  if (!raw || typeof raw !== 'object') throw new GameError('bad_state');
+  const state = initState(C);
+  const clamp = (v, max) => Math.max(0, Math.min(max, Number.isFinite(Number(v)) ? Math.floor(Number(v)) : 0));
+  state.actions_used = clamp(raw.actions_used, C.game_rules.max_questions);
+  state.accusations_used = clamp(raw.accusations_used, C.game_rules.max_accusations);
+  state.hints_used = clamp(raw.hints_used, C.game_rules.max_hints);
+  state.ended = Boolean(raw.ended);
+
+  const factIds = new Set(C.facts.map((f) => f.id));
+  const evIds = new Set(C.evidence.map((e) => e.id));
+  const list = (a) => (Array.isArray(a) ? a : []);
+  state.revealed_facts = uniq(list(raw.revealed_facts)).filter((id) => factIds.has(id));
+  unlockEvidence(C, state); // 證物由「已得知的事實」推算，不採用玩家帶來的證物清單
+
+  for (const sus of C.suspects) {
+    const rs = raw.suspects?.[sus.id] || {};
+    const st = state.suspects[sus.id];
+    st.shown = uniq(list(rs.shown)).filter((id) => evIds.has(id) && state.evidence_owned.includes(id));
+    st.stage = resolveStage(sus, st.shown);
+    st.confessed = Boolean(sus.confession && condMet(sus.confession.condition, st.shown, st.stage));
+    st.emotion = st.confessed ? sus.confession.emotion : stageEmotion(sus, st.stage);
+    st.history = list(rs.history)
+      .slice(-4)
+      .map((h) => ({ q: String(h?.q ?? '').slice(0, 60), a: String(h?.a ?? '').slice(0, 140) }));
+  }
+  return state;
 }

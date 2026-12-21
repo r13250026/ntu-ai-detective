@@ -14,7 +14,7 @@ scripts/           同步腳本
 
 ```bash
 cd worker
-npm test                  # 33 項測試（不會呼叫真正的 API）
+npm test                  # 59 項測試（不會呼叫真正的 API）
 npm run sync:frontend     # 修改 worker/src 或 case.json 後都要重跑
 npm run serve             # http://localhost:8080 ，API_BASE 留空 = 離線模式
 ```
@@ -30,3 +30,10 @@ npm run serve             # http://localhost:8080 ，API_BASE 留空 = 離線模
 
 台詞每一句都會被 `npm test` 檢查：不能洩漏尚未解鎖的內容、`says` 只能列出該階段允許說的事實。
 測試失敗時會列出是哪一句、哪個狀態、撞到哪段鎖定文字。改完台詞後請執行 `npm run sync:frontend`。
+
+## 遊戲功能
+
+- 首頁選擇 AI 模式或離線模式；遊戲中隨時可以切換（離線→AI 時，Worker 會驗證並重新簽章存檔）。
+- 偵訊室：人物分頁、頭像（碰到他在隱瞞的主題、或被證物戳破時換成緊張表情）、場景圖、筆錄。
+- 證物彈窗（3×3，未解鎖顯示「？」）與案情彈窗（含事件摘要）。
+- 頭像、場景圖、證物圖示都是 SVG，之後可以換成自己的圖：見 `SCENES.md` 與 `docs/config.js`。

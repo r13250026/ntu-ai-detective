@@ -18,6 +18,8 @@ export class ApiError extends Error {
 // 把錯誤翻成人看得懂的原因（會顯示在畫面上，也會印在 console）
 export function describeError(e) {
   if (!(e instanceof ApiError)) return String(e?.message || e);
+  if (e.code === 'no_api') return '尚未設定 AI 伺服器（docs/config.js 的 API_BASE）';
+  if (e.code === 'bad_state') return '存檔內容無法驗證';
   if (e.code === 'timeout') return '伺服器太久沒有回應（超過 30 秒）。可能是 Gemini 回應太慢，請稍後再試';
   if (e.status === 0) return '連不上伺服器。可能原因：網路中斷、網址填錯、Worker 的 ALLOWED_ORIGIN 沒有允許這個網站，或 Worker 執行到一半被中止（超過 CPU 限制或發生例外，請用 npx wrangler tail 查看）';
   if (e.status === 404) return '找不到 API（網址是否多了路徑？API_BASE 只要填到 workers.dev 結尾）';
@@ -77,9 +79,9 @@ class OfflineEngine {
 const stripToken = ({ state_token, ...rest }) => rest;
 
 export class AutoClient {
-  constructor({ apiBase = '', onModeChange, offlineLoader, timeoutMs = 30000 } = {}) {
+  constructor({ apiBase = '', startOffline = false, onModeChange, offlineLoader, timeoutMs = 30000 } = {}) {
     this.base = apiBase.replace(/\/$/, '');
-    this.mode = this.base ? 'online' : 'offline';
+    this.mode = this.base && !startOffline ? 'online' : 'offline';
     this.token = null;
     this.timeoutMs = timeoutMs;
     this.onModeChange = onModeChange || (() => {});
@@ -146,6 +148,26 @@ export class AutoClient {
       }
     }
     return this.off.act(action);
+  }
+
+  // 遊戲中切換模式。
+  //   → 離線：隨時可以，進度由 Worker 簽發的 token 還原。
+  //   → AI  ：離線的進度沒有簽章，必須送到 Worker 驗證並重新簽章，通過才算數；失敗就維持離線。
+  async switchTo(target) {
+    if (target === this.mode) return null;
+    if (target === 'offline') {
+      await this.off.load();
+      if (this.token) this.off.state = decodeToken(this.token);
+      this.mode = 'offline';
+      this.offlineReason = null;
+      return null;
+    }
+    if (!this.base) throw new ApiError(0, 'no_api');
+    const d = await this._post('/api/resume', { state: this.off.state });
+    this.token = d.state_token;
+    this.mode = 'online';
+    this.offlineReason = null;
+    return stripToken(d);
   }
 
   // 存檔：線上存 token，離線存完整 state（兩者都不含簽章金鑰）

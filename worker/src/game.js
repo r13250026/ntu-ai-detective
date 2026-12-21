@@ -13,6 +13,7 @@ import {
   evidenceById,
   initState,
   applyShowEvidence,
+  normalizeState,
   factsMatchingIntents,
   revealFacts,
   gradeAccusation,
@@ -42,6 +43,7 @@ async function dialogue(C, state, action, deps) {
 
   let evidence = null;
   let newlyBroken = [];
+  const stageBefore = st.stage;
   if (action.type === 'show_evidence') {
     evidence = evidenceById(C, action.evidence_id);
     if (!evidence || !state.evidence_owned.includes(evidence.id)) throw new GameError('evidence_locked');
@@ -71,6 +73,18 @@ async function dialogue(C, state, action, deps) {
   const { fresh, gained } = revealFacts(C, state, [...ids]);
 
   st.emotion = st.confessed ? sus.confession.emotion : out.emotion || st.emotion;
+
+  // 緊張表情：完全由規則決定（不看 AI 自己選的神情），線上與離線結果一致。
+  // 條件：已認罪；或這次問到他正在隱瞞／閃躲的主題；或出示的證物戳破了他的說法、讓他升階。
+  const evasive = new Set(
+    [...out.view.concealActive.map((c) => c.fact), ...out.view.guardedLocked].flatMap((f) => f.topics || [])
+  );
+  let tense = st.confessed;
+  if (!tense && action.type === 'ask') tense = intents.some((i) => evasive.has(i));
+  if (!tense && evidence) {
+    const hidden = new Set([...out.view.concealActive.map((c) => c.fact.id), ...out.view.broken.map((f) => f.id)]);
+    tense = newlyBroken.length > 0 || st.stage > stageBefore || evidence.proves.some((id) => hidden.has(id));
+  }
   pushHistory(st, text || evidence?.name || intents[0] || '', out.reply);
 
   return {
@@ -79,6 +93,7 @@ async function dialogue(C, state, action, deps) {
     reply: out.reply,
     emotion: st.emotion,
     confessed: st.confessed,
+    tense,
     new_facts: fresh,
     new_evidence: gained.map((e) => ({ id: e.id, name: e.name, description: e.description, image: e.image || null })),
     source: out.source,
@@ -145,4 +160,10 @@ export async function act(C, state0, action, deps) {
       throw new GameError('bad_action');
   }
   return { state, result: { ...result, view: publicView(C, state) } };
+}
+
+// 從離線切回 AI：驗證玩家帶來的存檔，回傳整理後的狀態（由 Worker 重新簽章）
+export function resumeGame(C, raw) {
+  const state = normalizeState(C, raw);
+  return { state, result: { kind: 'resume', view: publicView(C, state) } };
 }
