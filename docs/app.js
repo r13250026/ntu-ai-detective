@@ -38,6 +38,9 @@ function h(tag, props = {}, ...kids) {
   return el;
 }
 
+// replaceChildren(null) 會把空值印成文字「null」，所以一律過濾掉空值與 false
+const fill = (el, ...kids) => el.replaceChildren(...kids.flat(Infinity).filter((k) => k != null && k !== false));
+
 function icon(name) {
   const NS = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(NS, 'svg');
@@ -206,7 +209,7 @@ function caseContent() {
 }
 
 function openCase() {
-  $('#caseBody').replaceChildren(
+  fill($('#caseBody'), 
     caseContent(),
     h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: () => $('#caseDialog').close() }, '回到偵訊室'))
   );
@@ -233,7 +236,7 @@ async function startNew() {
     const note = !wantOffline && S.mode === 'offline' && S.offlineReason
       ? h('p', { class: 'form-error', role: 'alert' }, `無法連到 AI 伺服器，這一局改用離線模式（遊戲中可以再切換）。原因：${S.offlineReason}`)
       : null;
-    $('#briefFolder').replaceChildren(
+    fill($('#briefFolder'), 
       caseContent(), note,
       h('div', { class: 'actions' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { enterGame(); save(); } }, '進入偵訊室'))
     );
@@ -290,7 +293,7 @@ function renderBar() {
   const { rules, evidence_order } = S.info;
   const left = S.view.actions_left;
   $('#actionsLeft').textContent = left;
-  $('#ticks').replaceChildren(...Array.from({ length: rules.max_actions }, (_, i) => h('i', { class: i < left ? 'on' : '' })));
+  fill($('#ticks'), ...Array.from({ length: rules.max_actions }, (_, i) => h('i', { class: i < left ? 'on' : '' })));
   const online = S.mode === 'online';
   const mb = $('#modeBtn');
   mb.textContent = `模式：${online ? 'AI' : '離線'}`;
@@ -308,7 +311,7 @@ function renderBar() {
 }
 
 function renderTabs() {
-  $('#tabs').replaceChildren(
+  fill($('#tabs'), 
     ...S.info.suspects.map((s) =>
       h('button', {
         class: 'tab' + (S.view.suspects[s.id]?.confessed ? ' confessed' : ''),
@@ -352,7 +355,7 @@ function renderPortrait() {
 
 function renderProfile() {
   const s = suspectOf(S.sid);
-  $('#profile').replaceChildren(h('h2', {}, s.name), h('p', { class: 'role' }, s.role), h('p', { class: 'rel' }, s.relationship_to_victim));
+  fill($('#profile'), h('h2', {}, s.name), h('p', { class: 'role' }, s.role), h('p', { class: 'rel' }, s.relationship_to_victim));
 }
 
 function renderScene() {
@@ -383,14 +386,14 @@ function renderTranscript() {
   const box = $('#transcript');
   const nodes = (S.chats[S.sid] || []).map(entryNode);
   if (S.thinking === S.sid) nodes.push(h('div', { class: 'line' }, h('div', { class: 'who' }, suspectOf(S.sid).name), h('div', { class: 'text thinking' }, '思考中…')));
-  box.replaceChildren(...nodes);
+  fill(box, ...nodes);
   box.scrollTop = box.scrollHeight;
 }
 
 function renderComposer() {
   const noActions = S.view.actions_left <= 0;
   const locked = S.busy || S.ended || noActions;
-  $('#quick').replaceChildren(
+  fill($('#quick'), 
     ...S.info.buttons.map((b) => h('button', { class: 'chip', type: 'button', disabled: locked, onclick: () => ask({ intent: b.id, label: b.label }) }, b.label))
   );
   $('#askInput').disabled = locked;
@@ -406,7 +409,7 @@ function renderComposer() {
 
 function renderHints() {
   $('#hintBox').hidden = !S.hints.length;
-  $('#hintList').replaceChildren(...S.hints.map((x) => h('li', {}, x.text)));
+  fill($('#hintList'), ...S.hints.map((x) => h('li', {}, x.text)));
 }
 
 /* ---------------- 證物彈窗 ---------------- */
@@ -432,7 +435,7 @@ function renderEvidenceDialog() {
   const who = suspectOf(S.sid).name;
   $('#evTitle').textContent = `證物（已取得 ${owned.size} / ${order.length}）`;
   $('#evHint').textContent = S.evPick ? `選擇要出示給「${who}」的證物。` : '點選已取得的證物查看內容。還沒取得的證物會顯示「？」。';
-  $('#evGrid').replaceChildren(
+  fill($('#evGrid'), 
     ...order.map((id) => {
       const e = owned.get(id);
       if (!e) {
@@ -445,7 +448,7 @@ function renderEvidenceDialog() {
     })
   );
   const e = S.evSel;
-  $('#evDetail').replaceChildren(
+  fill($('#evDetail'), 
     ...(e
       ? [
           h('h3', {}, e.name),
@@ -574,12 +577,12 @@ const accuseDlg = $('#accuseDialog');
 
 $('#accuseBtn').addEventListener('click', () => {
   $('#accuseLeft').textContent = `還能指控 ${S.view.accusations_left} 次。指控錯誤會用掉一次機會。`;
-  $('#accuseSuspects').replaceChildren(
+  fill($('#accuseSuspects'), 
     ...S.info.suspects.map((s) =>
       h('label', { class: 'choice' }, h('input', { type: 'radio', name: 'culprit', value: s.id }), h('span', {}, s.name, h('small', {}, s.role)))
     )
   );
-  $('#accuseEvidence').replaceChildren(
+  fill($('#accuseEvidence'), 
     ...S.view.evidence.map((e) =>
       h('label', { class: 'choice' }, h('input', { type: 'checkbox', name: 'ev', value: e.id }), h('span', {}, e.name))
     )
@@ -623,7 +626,7 @@ function showResult(r) {
   } else {
     body.push(h('div', { class: 'actions result-block' }, h('button', { class: 'btn primary', type: 'button', onclick: () => dlg.close() }, '繼續調查')));
   }
-  $('#resultBody').replaceChildren(h('h2', {}, r.ended ? '結案' : '評分結果'), ...body);
+  fill($('#resultBody'), h('h2', {}, r.ended ? '結案' : '評分結果'), ...body);
   dlg.showModal();
 }
 const nameOf = (id) => S.info.suspects.find((s) => s.id === id)?.name || (id === 'chen_captain' ? '陳柏諺（隊長）' : id);

@@ -351,3 +351,13 @@ test('離線切回 AI（resume）：階段、認罪、證物都由規則重算�
   assert.equal(result.view.actions_left, C.game_rules.max_questions - 5);
   assert.throws(() => resumeGame(C, null), { code: 'bad_state' });
 });
+
+test('常見的自由輸入問法會被導到正確的主題（含輸入框的範例提問）', () => {
+  const top = (q) => detectIntents(q);
+  assert.ok(top('你昨晚離開系館後去了哪裡？').includes('alibi'));
+  assert.ok(!top('你昨晚離開系館後去了哪裡？').includes('who_left_building'));
+  assert.ok(top('你有看到誰離開系館嗎？').includes('who_left_building'));
+  assert.ok(top('你明天要當評審，不會有利益衝突嗎？').includes('conflict_of_interest'));
+  assert.ok(!top('你明天要當評審，不會有利益衝突嗎？').includes('conflict_with_captain'));
+  assert.ok(top('隊長那天晚上去哪裡了？').includes('captain_whereabouts'));
+});
